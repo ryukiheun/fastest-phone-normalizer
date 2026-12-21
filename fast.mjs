@@ -31,9 +31,10 @@ for (const row of ROWS.split(";")) {
 
 const inDir = process.env.MAKEFUN_INPUT_DIR || "/input";
 const outDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
-const name = readdirSync(inDir).find((f) => f.endsWith(".in"));
+let name = "";
+for (const f of readdirSync(inDir)) if (f.endsWith(".in")) name = f;
 const buf = readFileSync(inDir + "/" + name);
-const out = Buffer.alloc(buf.length + 65536);
+const out = Buffer.allocUnsafe(buf.length + 65536);
 let op = 0;
 const digits = new Uint8Array(64);
 
@@ -64,32 +65,27 @@ function markerLen(i, end) {
 }
 
 function line(s, e) {
-  // Step 1: first letter or # starts the tail; it must be an extension.
-  let tail = e;
-  for (let i = s; i < e; i++) {
-    const c = buf[i];
-    if (c === 35 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) { tail = i; break; }
-  }
-  if (tail < e) {
-    const m = markerLen(tail, e);
-    if (!m) return invalid();
-    let i = tail + m;
-    while (i < e && (buf[i] === 32 || buf[i] === 9)) i++;
-    let extDigits = 0;
-    while (i < e && buf[i] >= 48 && buf[i] <= 57) { i++; extDigits++; }
-    if (extDigits < 1 || extDigits > 6) return invalid();
-    while (i < e && (buf[i] === 32 || buf[i] === 9)) i++;
-    if (i !== e) return invalid();
-  }
-  // Step 2: digits, at most one leading +, noise removed.
+  // Steps 1+2 in one scan: digits, at most one leading +, noise removed;
+  // the first letter or # starts a tail that must be a valid extension.
   let n = 0;
   let plus = 0;
-  for (let i = s; i < tail; i++) {
+  for (let i = s; i < e; i++) {
     const c = buf[i];
     if (c >= 48 && c <= 57) digits[n++] = c - 48;
     else if (c === 43) {
       if (plus || n) return invalid();
       plus = 1;
+    } else if (c === 35 || (c >= 65 && c <= 90) || (c >= 97 && c <= 122)) {
+      const m = markerLen(i, e);
+      if (!m) return invalid();
+      let j = i + m;
+      while (j < e && (buf[j] === 32 || buf[j] === 9)) j++;
+      let extDigits = 0;
+      while (j < e && buf[j] >= 48 && buf[j] <= 57) { j++; extDigits++; }
+      if (extDigits < 1 || extDigits > 6) return invalid();
+      while (j < e && (buf[j] === 32 || buf[j] === 9)) j++;
+      if (j !== e) return invalid();
+      break;
     } else if (c !== 32 && c !== 9 && c !== 45 && c !== 46 && c !== 47 && c !== 40 && c !== 41) {
       return invalid();
     }
